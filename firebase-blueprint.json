@@ -1,0 +1,160 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Stores the authenticated user's custom greeting name for the home screen.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user."
+        },
+        "greetingName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60,
+          "description": "User's preferred name displayed after 'Olá,'."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "greetingName", "createdAt", "updatedAt"]
+    },
+    "Habit": {
+      "title": "Habit",
+      "description": "A personal habit tracked on its own themed swipe page.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the habit owner."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the habit."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 280,
+          "description": "Personal motivation for starting the habit."
+        },
+        "themeId": {
+          "type": "string",
+          "enum": [
+            "sunset-apricot",
+            "peach-rose",
+            "lavender-mist",
+            "matcha-sage",
+            "ocean-mint",
+            "berry-dusk",
+            "golden-honey",
+            "sky-lilac"
+          ],
+          "maxLength": 32,
+          "description": "Harmonious gradient theme identifier for the habit page."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Category label associated with the habit color palette."
+        },
+        "order": {
+          "type": "number",
+          "description": "Zero-based display order of the habit page before the '+' page."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when habit was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when habit was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "reason",
+        "themeId",
+        "category",
+        "order",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HabitYearLog": {
+      "title": "HabitYearLog",
+      "description": "Compact yearly record of manually completed dates (YYYY-MM-DD) for a single habit.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the habit owner."
+        },
+        "habitId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent habit document ID."
+        },
+        "year": {
+          "type": "number",
+          "description": "Four-digit calendar year (2000-2100)."
+        },
+        "completedDates": {
+          "type": "array",
+          "description": "Bounded list (max 366) of YYYY-MM-DD strings representing days marked as Done."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when year log was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when year log was last updated."
+        }
+      },
+      "required": ["ownerId", "habitId", "year", "completedDates", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private profile storing the user's saved greeting name."
+    },
+    "/users/{userId}/habits/{habitId}": {
+      "schema": { "$ref": "#/entities/Habit" },
+      "description": "User's personal habits ordered for horizontal swipe navigation."
+    },
+    "/users/{userId}/habits/{habitId}/yearLogs/{yearId}": {
+      "schema": { "$ref": "#/entities/HabitYearLog" },
+      "description": "Yearly completion records for each habit powering the year grid and weekly/monthly/annual charts."
+    }
+  }
+}

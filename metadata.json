@@ -1,0 +1,6 @@
+{
+  "name": "Aura Hábitos",
+  "description": "Habit tracker minimalista com páginas temáticas em gradiente, grade anual estilo Checkaday, progresso semanal, mensal e anual e sincronização em nuvem.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,230 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default deny all access
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidYearId(yearId) {
+      return isValidId(yearId) && yearId.matches('^[0-9]{4}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidThemeId(themeId) {
+      return themeId is string
+        && themeId.size() <= 32
+        && themeId in [
+          'sunset-apricot',
+          'peach-rose',
+          'lavender-mist',
+          'matcha-sage',
+          'ocean-mint',
+          'berry-dusk',
+          'golden-honey',
+          'sky-lilac'
+        ];
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'greetingName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'greetingName', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.greetingName is string
+        && data.greetingName.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHabit(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'reason', 'themeId', 'category', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'reason', 'themeId', 'category', 'order', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 60
+        && data.reason is string
+        && data.reason.size() <= 280
+        && isValidThemeId(data.themeId)
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 40
+        && data.order is int
+        && data.order >= 0
+        && data.order <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompletedDates(dates) {
+      return dates is list
+        && dates.size() <= 366
+        && (
+          dates.size() == 0
+          || (
+            dates[0] is string
+            && dates[0].size() == 10
+            && dates[0].matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          )
+        );
+    }
+
+    function isValidHabitYearLog(data, userId, habitId, yearId) {
+      return data.keys().hasAll(['ownerId', 'habitId', 'year', 'completedDates', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'habitId', 'year', 'completedDates', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.habitId is string
+        && data.habitId == habitId
+        && isValidId(data.habitId)
+        && data.year is int
+        && data.year >= 2000
+        && data.year <= 2100
+        && string(data.year) == yearId
+        && isValidCompletedDates(data.completedDates)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: users/{userId} ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['greetingName', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- Subcollection: users/{userId}/habits/{habitId} ---
+      match /habits/{habitId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(habitId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isOwner(userId)
+          && isValidId(userId)
+          && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(habitId)
+          && isValidHabit(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(habitId)
+          && isValidHabit(incoming(), userId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Edit habit details
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'reason', 'themeId', 'category', 'updatedAt'])
+            ||
+            // Action: Reorder habit page
+            incoming().diff(existing()).affectedKeys().hasOnly(['order', 'updatedAt'])
+          );
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(habitId)
+          && existing().ownerId == request.auth.uid;
+
+        // --- Subcollection: users/{userId}/habits/{habitId}/yearLogs/{yearId} ---
+        match /yearLogs/{yearId} {
+          allow get: if isOwner(userId)
+            && isValidId(userId)
+            && isValidId(habitId)
+            && isValidYearId(yearId)
+            && existing().ownerId == request.auth.uid;
+
+          allow list: if isOwner(userId)
+            && isValidId(userId)
+            && isValidId(habitId)
+            && resource.data.ownerId == request.auth.uid;
+
+          allow create: if isOwner(userId)
+            && isValidId(userId)
+            && isValidId(habitId)
+            && isValidYearId(yearId)
+            && isValidHabitYearLog(incoming(), userId, habitId, yearId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && get(/databases/$(database)/documents/users/$(userId)/habits/$(habitId)).data.ownerId == request.auth.uid;
+
+          allow update: if isOwner(userId)
+            && isValidId(userId)
+            && isValidId(habitId)
+            && isValidYearId(yearId)
+            && isValidHabitYearLog(incoming(), userId, habitId, yearId)
+            && existing().ownerId == request.auth.uid
+            && incoming().ownerId == existing().ownerId
+            && incoming().habitId == existing().habitId
+            && incoming().year == existing().year
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['completedDates', 'updatedAt'])
+            && get(/databases/$(database)/documents/users/$(userId)/habits/$(habitId)).data.ownerId == request.auth.uid;
+
+          allow delete: if isOwner(userId)
+            && isValidId(userId)
+            && isValidId(habitId)
+            && isValidYearId(yearId)
+            && existing().ownerId == request.auth.uid;
+        }
+      }
+    }
+  }
+}
